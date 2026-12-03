@@ -1,9 +1,14 @@
-import { Text, View, StyleSheet } from "react-native";
+import { AppButton } from "@/components/ui/AppButton";
+import { router } from "expo-router";
+import { StyleSheet, View } from "react-native";
 
 export default function Index() {
+  function redirectToDashboard() {
+    router.push("/(tabs)/dashboard");
+  }
   return (
     <View style={styles.container}>
-      <Text>Edit src/app/index.tsx to edit this screen.</Text>
+      <AppButton title="Get Started" onPress={redirectToDashboard}></AppButton>
     </View>
   );
 }

@@ -1,9 +1,8 @@
-import '../../global.css';
+import "../../global.css";
 
-import { Stack } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { Stack } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import { useEffect } from "react";
 
 import {
   Inter_400Regular,
@@ -11,12 +10,14 @@ import {
   Inter_600SemiBold,
   Inter_700Bold,
   useFonts,
-} from '@expo-google-fonts/inter';
+} from "@expo-google-fonts/inter";
 
 import {
   NotoSansTamil_400Regular,
+  NotoSansTamil_500Medium,
+  NotoSansTamil_600SemiBold,
   NotoSansTamil_700Bold,
-} from '@expo-google-fonts/noto-sans-tamil';
+} from "@expo-google-fonts/noto-sans-tamil";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -27,6 +28,8 @@ export default function RootLayout() {
     Inter_600SemiBold,
     Inter_700Bold,
     NotoSansTamil_400Regular,
+    NotoSansTamil_500Medium,
+    NotoSansTamil_600SemiBold,
     NotoSansTamil_700Bold,
   });
 
@@ -42,13 +45,19 @@ export default function RootLayout() {
 
   return (
     <>
-      <StatusBar style="dark" />
-
       <Stack
         screenOptions={{
           headerShown: false,
         }}
-      />
+      >
+        <Stack.Screen name="index" />
+
+        <Stack.Screen name="(tabs)" />
+
+        <Stack.Screen name="add-expense" />
+
+        <Stack.Screen name="ui-kit" />
+      </Stack>
     </>
   );
 }
