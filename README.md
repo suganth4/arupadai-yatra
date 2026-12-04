@@ -1,57 +1,39 @@
-# Welcome to your Expo app 👋
+# Arupadai Yatra
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+An Expo app for organizing a six-temple pilgrimage and tracking the group’s contributions, expenses, visits, and settlement.
 
-## Get started
+## Run locally
 
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```sh
+npm ci
+npx expo start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Open Android, iOS, or web from the Expo terminal. Run `npx expo lint` and `npx tsc --noEmit` to check changes.
 
-### Other setup steps
+From the welcome screen, choose **Begin your yatra** and continue as an organizer or member. Both paths accept any 10-digit number and demo OTP `123456`. Organizers create or reopen the local trip. Members enter sample invitation code `VEL108` to open the read-only member view.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+**Explore sample trip** opens the prefilled preview. In preview mode, **More** lets you switch roles or reset the sample as the organizer. The app keeps one local trip separate from the sample. Organizer changes and receipt photos stay on the device or browser where they were saved.
 
-## Learn more
+The app always opens on the welcome screen. **Continue saved yatra** is available while your session is active. **More → Sign out** ends the session and preserves the trip and its records. **More → Return to welcome** keeps your session active.
 
-To learn more about developing your project with Expo, look at the following resources:
+Reports can be printed on mobile and web. The web app copies a text summary, and the native app opens the system share sheet.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Project structure
 
-## Join the community
+| Location | What belongs here |
+| --- | --- |
+| `src/app` | Expo Router layouts and screen routes |
+| `src/components/ui` | Design-system controls and primitives |
+| `src/components/common` | Shared screen, form, list, and feedback layouts |
+| `src/components/devotional` | Vel branding, temple artwork, and temple progress |
+| `src/features` | Onboarding, collections, expenses, temples, reports, and trip logic |
+| `src/store/yatra.ts` | Sign-in state, local workspace persistence, and organizer write checks |
+| `src/theme/palette.json` | Shared colors for NativeWind, icons, and reports |
+| `tailwind.config.js` | Typography, radii, and control sizes |
 
-Join our community of developers creating universal apps.
+Ledger amounts are stored as integer paise. A personal expense contributes to the shared cost and credits the person who paid. Group cash only decreases when the expense was paid from group funds. Settlement distributes rounding remainders one paisa at a time so shares sum to the recorded total.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
-# arupadai-yatra
+## Production scope
+
+SMS and invitation codes currently demonstrate the onboarding flow using sample data. Real multi-device trips need a backend for authentication, membership and permissions, synchronization, backups, and shared receipt storage. The app records payments and calculates balances locally. Any money transfers happen outside the app.

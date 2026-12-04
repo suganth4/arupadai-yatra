@@ -1,5 +1,1 @@
-import { Text } from "react-native";
-
-export default function yatra() {
-  return <Text>dashboard</Text>;
-}
+export { YatraScreen as default } from '@/features/temples/TempleScreens';

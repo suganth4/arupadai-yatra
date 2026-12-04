@@ -1,5 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 // Single source of truth for the Arupadai Yatra design system.
+const palette = require("./src/theme/palette.json");
+
 module.exports = {
   content: [
     "./App.{js,jsx,ts,tsx}",
@@ -12,25 +14,25 @@ module.exports = {
     extend: {
       colors: {
         primary: {
-          DEFAULT: "#073F36",
-          light: "#16866A",
-          dark: "#052820",
+          DEFAULT: palette.primary,
+          light: palette.primaryLight,
+          dark: palette.primaryDark,
         },
         gold: {
-          DEFAULT: "#C89B45",
-          light: "#EBC16C",
+          DEFAULT: palette.gold,
+          light: palette.goldLight,
         },
-        saffron: "#E88B27",
-        maroon: "#8F3037",
-        background: "#FFF8EB",
-        surface: "#FFFFFF",
-        border: "#E5DFD1",
-        foreground: "#222C29",
-        muted: "#68746B",
-        success: "#16866A",
-        warning: "#94621B",
-        danger: "#B3261E",
-        info: "#2563EB",
+        saffron: palette.saffron,
+        maroon: palette.maroon,
+        background: palette.background,
+        surface: palette.surface,
+        border: palette.border,
+        foreground: palette.foreground,
+        muted: palette.muted,
+        success: palette.success,
+        warning: palette.warning,
+        danger: palette.danger,
+        info: palette.info,
       },
       fontFamily: {
         "inter-regular": ["Inter_400Regular"],

@@ -1,8 +1,8 @@
-import { AppIcon } from "@/components/ui/AppIcon";
-import { AppText } from "@/components/ui/AppText";
-import { ChevronLeft } from "lucide-react-native";
-import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import type { ReactNode } from 'react';
+import { Pressable, View } from 'react-native';
+import { ChevronLeft, type LucideIcon } from 'lucide-react-native';
+import { AppIcon } from '../ui/AppIcon';
+import { AppText } from '../ui/AppText';
 
 interface Props {
   title: string;
@@ -10,51 +10,79 @@ interface Props {
   onBack?: () => void;
   right?: ReactNode;
   devotional?: boolean;
-  language?: "en" | "ta";
+  language?: 'en' | 'ta';
+  subtitleLanguage?: 'en' | 'ta';
 }
+
+export function HeaderAction({
+  label,
+  icon,
+  onPress,
+  children,
+}: {
+  label: string;
+  icon?: LucideIcon;
+  onPress: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      className="h-12 w-12 items-center justify-center rounded-button bg-surface/10 active:opacity-70"
+    >
+      {icon ? <AppIcon icon={icon} tone="surface" size={23} /> : children}
+    </Pressable>
+  );
+}
+
 export function AppHeader({
   title,
   subtitle,
   onBack,
   right,
   devotional = false,
-  language = "en",
+  language = 'en',
+  subtitleLanguage = language,
 }: Props) {
   return (
     <View
-      className={`flex-row items-center gap-3 px-4 py-3 ${devotional ? "bg-primary" : "border-b border-border bg-background"}`}
+      className={`flex-row items-center gap-3 px-4 pb-4 pt-3 ${devotional ? 'bg-primary' : 'border-b border-border bg-background'}`}
     >
       {onBack ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Go back"
           onPress={onBack}
-          className="h-12 w-12 items-center justify-center rounded-full active:opacity-60"
+          className={`h-12 w-12 items-center justify-center rounded-button active:opacity-70 ${devotional ? 'bg-surface/10' : 'bg-primary/10'}`}
         >
           <AppIcon
             icon={ChevronLeft}
-            className={devotional ? "text-surface" : "text-primary"}
-            size={26}
+            tone={devotional ? 'surface' : 'primary'}
+            size={24}
           />
         </Pressable>
       ) : null}
-      <View className="flex-1 gap-1">
-        <AppText
-          variant="title"
-          color={devotional ? "white" : "primary"}
-          language={language}
-        >
-          {title}
-        </AppText>
+      <View className="min-w-0 flex-1 gap-1">
         {subtitle ? (
           <AppText
             variant="caption"
-            color={devotional ? "white" : "secondary"}
-            language={language}
+            color={devotional ? 'goldLight' : 'secondary'}
+            language={subtitleLanguage}
           >
             {subtitle}
           </AppText>
         ) : null}
+        <AppText
+          accessibilityRole="header"
+          variant="title"
+          weight="bold"
+          color={devotional ? 'white' : 'primary'}
+          language={language}
+        >
+          {title}
+        </AppText>
       </View>
       {right}
     </View>

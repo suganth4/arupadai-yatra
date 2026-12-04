@@ -1,6 +1,7 @@
-import { forwardRef, useState, type ComponentRef, type ReactNode } from "react";
-import { TextInput, View, type TextInputProps } from "react-native";
-import { AppText } from "./AppText";
+import { forwardRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { TextInput, View, type TextInputProps } from 'react-native';
+import palette from '@/theme/palette.json';
+import { AppText } from './AppText';
 export interface AppInputProps extends TextInputProps {
   label?: string;
   error?: string;
@@ -8,7 +9,8 @@ export interface AppInputProps extends TextInputProps {
   required?: boolean;
   leading?: ReactNode;
   trailing?: ReactNode;
-  language?: "en" | "ta";
+  language?: 'en' | 'ta';
+  variant?: 'default' | 'amount';
   className?: string;
   containerClassName?: string;
 }
@@ -23,9 +25,10 @@ export const AppInput = forwardRef<
     required,
     leading,
     trailing,
-    language = "en",
-    className = "",
-    containerClassName = "",
+    language = 'en',
+    variant = 'default',
+    className = '',
+    containerClassName = '',
     editable = true,
     onFocus,
     onBlur,
@@ -35,16 +38,21 @@ export const AppInput = forwardRef<
   ref,
 ) {
   const [focused, setFocused] = useState(false);
+  const font = language === 'ta' ? 'font-tamil-regular' : 'font-inter-regular';
+  const typography =
+    variant === 'amount'
+      ? 'text-center font-inter-bold text-amount text-primary'
+      : `text-body text-foreground ${font}`;
   return (
     <View className={`gap-2 ${containerClassName}`}>
       {label ? (
         <AppText weight="medium" language={language}>
           {label}
-          {required ? " *" : ""}
+          {required ? ' *' : ''}
         </AppText>
       ) : null}
       <View
-        className={`flex-row items-center gap-2 rounded-input border bg-surface px-3 ${error ? "border-danger" : focused ? "border-primary" : "border-border"} ${!editable ? "opacity-50" : ""}`}
+        className={`flex-row items-center gap-2 rounded-input border bg-surface px-3 ${error ? 'border-danger' : focused ? 'border-primary' : 'border-border'} ${!editable ? 'opacity-50' : ''}`}
       >
         {leading}
         <TextInput
@@ -53,15 +61,11 @@ export const AppInput = forwardRef<
           editable={editable}
           multiline={multiline}
           textAlignVertical={
-            props.textAlignVertical ?? (multiline ? "top" : "center")
+            props.textAlignVertical ?? (multiline ? 'top' : 'center')
           }
           accessibilityLabel={props.accessibilityLabel ?? label}
           accessibilityHint={props.accessibilityHint ?? error ?? hint}
-          placeholderClassName={
-            props.placeholderTextColor
-              ? undefined
-              : (props.placeholderClassName ?? "text-muted")
-          }
+          placeholderTextColor={props.placeholderTextColor ?? palette.muted}
           onFocus={(event) => {
             setFocused(true);
             onFocus?.(event);
@@ -70,16 +74,16 @@ export const AppInput = forwardRef<
             setFocused(false);
             onBlur?.(event);
           }}
-          className={`flex-1 py-3 text-body text-foreground ${language === "ta" ? "font-tamil-regular" : "font-inter-regular"} ${multiline ? "min-h-textarea" : "min-h-control"} ${className}`}
+          className={`min-w-0 flex-1 py-3 ${typography} ${multiline ? 'min-h-textarea' : 'min-h-control'} ${className}`}
         />
         {trailing}
       </View>
       {error || hint ? (
         <AppText
           variant="caption"
-          color={error ? "danger" : "secondary"}
+          color={error ? 'danger' : 'secondary'}
           language={language}
-          accessibilityLiveRegion={error ? "polite" : "none"}
+          accessibilityLiveRegion={error ? 'polite' : 'none'}
         >
           {error || hint}
         </AppText>

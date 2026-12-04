@@ -1,0 +1,18 @@
+{
+  "primary": "#073F36",
+  "primaryLight": "#16866A",
+  "primaryDark": "#052820",
+  "gold": "#C89B45",
+  "goldLight": "#EBC16C",
+  "saffron": "#E88B27",
+  "maroon": "#8F3037",
+  "background": "#FFF8EB",
+  "surface": "#FFFFFF",
+  "border": "#E5DFD1",
+  "foreground": "#222C29",
+  "muted": "#68746B",
+  "success": "#16866A",
+  "warning": "#94621B",
+  "danger": "#B3261E",
+  "info": "#2563EB"
+}

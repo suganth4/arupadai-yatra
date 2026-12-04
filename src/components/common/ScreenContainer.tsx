@@ -1,81 +1,87 @@
-import type { ReactNode } from "react";
-
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
-
-import { SafeAreaView, type Edge } from "react-native-safe-area-context";
+import type { ReactNode } from 'react';
+import { KeyboardAvoidingView, Platform, View } from 'react-native';
+import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { ScreenScrollView } from './ScreenScrollView';
 
 interface Props {
   children: ReactNode;
-  header?: ReactNode;
-  headerClassName?: string;
-  footer?: ReactNode;
   scroll?: boolean;
   padded?: boolean;
   keyboardAware?: boolean;
   edges?: Edge[];
   className?: string;
+  header?: ReactNode;
+  footer?: ReactNode;
+  devotional?: boolean;
+  inactive?: boolean;
 }
 
 export function ScreenContainer({
   children,
-  header,
-  headerClassName = "bg-primary",
-  footer,
   scroll = true,
   padded = true,
   keyboardAware = true,
-  edges = ["top", "left", "right", "bottom"],
-  className = "",
+  edges = ['top', 'left', 'right', 'bottom'],
+  className = '',
+  header,
+  footer,
+  devotional = false,
+  inactive = false,
 }: Props) {
-  const contentClassName = `
-    flex-1
-    ${padded ? "p-4" : ""}
-    ${className}
-  `;
+  const content = (
+    <View
+      className={`${scroll ? 'grow' : 'flex-1'} ${padded ? 'px-4 pb-6 pt-4' : ''} ${className}`}
+    >
+      {children}
+    </View>
+  );
+  const webFocus = Platform.OS === 'web' && inactive ? { inert: true } : {};
+  const manageKeyboard = keyboardAware && !inactive;
+  const avoidKeyboard =
+    manageKeyboard &&
+    Platform.OS !== 'web' &&
+    (Platform.OS === 'android' || !scroll);
 
   return (
-    <View className="flex-1 bg-background">
-      {/* Fixed header and top safe area */}
-      {header ? (
-        <View className={headerClassName}>
-          <SafeAreaView edges={edges.filter((edge) => edge !== "bottom")}>
-            {header}
-          </SafeAreaView>
-        </View>
-      ) : null}
-
-      <SafeAreaView
-        edges={header ? edges.filter((edge) => edge !== "top") : edges}
+    <View
+      {...webFocus}
+      aria-hidden={inactive || undefined}
+      importantForAccessibility={inactive ? 'no-hide-descendants' : 'auto'}
+      className={`flex-1 ${devotional ? 'bg-primary' : 'bg-background'}`}
+    >
+      <KeyboardAvoidingView
         style={{ flex: 1 }}
+        behavior="padding"
+        enabled={avoidKeyboard}
       >
-        <KeyboardAvoidingView
-          className="flex-1"
-          enabled={keyboardAware}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        <SafeAreaView
+          edges={edges.includes('top') ? ['top'] : []}
+          style={{ flex: 1 }}
         >
-          {/* Screen content */}
-          {scroll ? (
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{
-                flexGrow: 1,
-              }}
+          {header}
+          <SafeAreaView
+            edges={edges.filter((edge) => edge !== 'top')}
+            style={{ flex: 1 }}
+          >
+            <View
+              className={`flex-1 ${devotional && !header ? 'bg-primary' : 'bg-background'}`}
             >
-              <View className={contentClassName}>{children}</View>
-            </ScrollView>
-          ) : (
-            <View className={contentClassName}>{children}</View>
-          )}
-
-          {/* Optional fixed footer */}
-          {footer ? (
-            <View className="border-t border-border bg-surface p-4">
-              {footer}
+              {scroll ? (
+                <ScreenScrollView keyboardAware={manageKeyboard}>
+                  {content}
+                </ScreenScrollView>
+              ) : (
+                content
+              )}
+              {footer ? (
+                <View className="border-t border-border bg-surface p-4">
+                  {footer}
+                </View>
+              ) : null}
             </View>
-          ) : null}
-        </KeyboardAvoidingView>
-      </SafeAreaView>
+          </SafeAreaView>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

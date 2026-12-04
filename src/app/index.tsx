@@ -1,22 +1,46 @@
-import { AppButton } from "@/components/ui/AppButton";
-import { router } from "expo-router";
-import { StyleSheet, View } from "react-native";
+import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { View } from 'react-native';
+import { ScreenContainer } from '@/components/common/ScreenContainer';
+import { InlineError } from '@/components/common/ScreenSections';
+import { useSubmit } from '@/components/common/TripForm';
+import { MuruganHeader } from '@/components/devotional/MuruganHeader';
+import { AppButton } from '@/components/ui/AppButton';
+import { openSamplePreview, useSession } from '@/store/yatra';
 
-export default function Index() {
-  function redirectToDashboard() {
-    router.push("/(tabs)/dashboard");
-  }
+export default function Welcome() {
+  const session = useSession();
+  const { busy, error, run } = useSubmit();
+
   return (
-    <View style={styles.container}>
-      <AppButton title="Get Started" onPress={redirectToDashboard}></AppButton>
-    </View>
+    <ScreenContainer devotional className="justify-center px-6 py-10">
+      <StatusBar style="light" />
+      <MuruganHeader />
+      <View className="mt-8 gap-3">
+        <AppButton
+          title="Begin your yatra"
+          variant="secondary"
+          disabled={busy}
+          onPress={() => router.push('/start')}
+        />
+        {session ? (
+          <AppButton
+            title="Continue saved yatra"
+            variant="onDark"
+            disabled={busy}
+            onPress={() => router.replace('/dashboard')}
+          />
+        ) : null}
+        <AppButton
+          title="Explore sample trip"
+          variant="onDark"
+          loading={busy}
+          onPress={() =>
+            run(openSamplePreview, () => router.replace('/dashboard'))
+          }
+        />
+        <InlineError message={error} />
+      </View>
+    </ScreenContainer>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});
