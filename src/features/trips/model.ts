@@ -80,7 +80,7 @@ export const temples = [
 
 export type TempleId = (typeof temples)[number]['id'];
 export type Temple = (typeof temples)[number];
-export type ExpenseCategory = (typeof expenseCategories)[number];
+export type ExpenseCategory = string;
 export type PaymentMode = (typeof paymentModes)[number];
 export type ExpenseMode = (typeof expenseModes)[number];
 export type VisitStatus = (typeof visitStatuses)[number];
@@ -93,22 +93,31 @@ export interface TripDetails {
   start: string;
   end: string;
   contribution: number;
+  childContribution?: number;
   vehicle: string;
   driver: string;
 }
 
 export interface Member {
   id: string;
+  version?: number;
+  role?: 'ADMIN' | 'MEMBER';
   name: string;
   phone: string;
   due: number;
+  type?: 'ADULT' | 'CHILD';
+  guardianId?: string;
+  accountId?: string;
+  claim?: { code: string; expiresAt: number };
 }
 export interface Payment {
   id: string;
+  version?: number;
   memberId: string;
+  payerMemberId?: string;
   amount: number;
   date: string;
-  mode: PaymentMode;
+  mode: ExpenseMode;
   reference: string;
 }
 export interface Receipt {
@@ -117,6 +126,7 @@ export interface Receipt {
 }
 export interface Expense {
   id: string;
+  version?: number;
   category: ExpenseCategory;
   amount: number;
   place: string;
@@ -136,19 +146,83 @@ export interface Visit {
 }
 export interface Stop {
   id: string;
+  version?: number;
   place: string;
   type: StopType;
   date: string;
   time: string;
   notes: string;
 }
+export interface SettlementRow {
+  memberId: string;
+  weight: number;
+  paid: number;
+  credit: number;
+  share: number;
+  balance: number;
+}
+export interface SettlementPayment {
+  id: string;
+  memberId: string;
+  counterpartyId: string;
+  direction: 'refund' | 'due';
+  amount: number;
+  date: string;
+  mode: ExpenseMode;
+  reference: string;
+  voided?: boolean;
+}
 export interface Yatra {
-  trip: TripDetails & { closed: boolean };
+  trip: TripDetails & {
+    closed: boolean;
+    ownerId?: string;
+    code?: string;
+    inviteUrl?: string;
+    version?: number;
+  };
   members: Member[];
   payments: Payment[];
   expenses: Expense[];
   visits: Partial<Record<TempleId, Visit>>;
   stops: Stop[];
+  settlement?: { rows: SettlementRow[]; payments: SettlementPayment[] };
+  remote?: {
+    categories: { id: string; name: string; isVehicleExpense: boolean }[];
+    summary: {
+      devotees: number;
+      collected: number;
+      expenses: number;
+      expected: number;
+      pending: number;
+      balance: number;
+      visited: number;
+    };
+    preview?: { rows: SettlementRow[]; revision: string };
+    settlementTotals?: {
+      refundsPending: number;
+      refundsReturned: number;
+      duesPending: number;
+    };
+    categoryTotals?: { category: string; amount: number }[];
+  };
+}
+
+export function childContribution(trip: TripDetails) {
+  return trip.childContribution ?? Math.round(trip.contribution / 2);
+}
+
+export function familyMembers(yatra: Yatra, member: Member | undefined) {
+  if (!member) return [];
+  return [
+    member,
+    ...yatra.members.filter((item) => item.guardianId === member.id),
+  ];
+}
+
+export function devoteeLabel(member: Member, members: Member[]) {
+  if (member.type !== 'CHILD') return 'Adult';
+  const guardian = members.find((item) => item.id === member.guardianId);
+  return `Child · Guardian: ${guardian?.name ?? 'Not linked'}`;
 }
 
 export function createTrip(details: TripDetails): Yatra {

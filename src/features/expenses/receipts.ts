@@ -6,11 +6,11 @@ import type { Receipt } from '@/features/trips/model';
 
 const web = Platform.OS === 'web';
 
-export async function chooseReceipt() {
+export async function chooseReceipt(remote = false) {
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     quality: 0.8,
-    base64: web,
+    base64: web && !remote,
   });
   return result.canceled ? null : result.assets[0];
 }

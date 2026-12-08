@@ -60,7 +60,7 @@ export function dateRange(start: string, end: string) {
 }
 
 export function mobileNumber(value: string) {
-  return value.replace(/\s/g, '');
+  return value.replace(/[\s()-]/g, '').replace(/^\+?91(?=\d{10}$)/, '');
 }
 
 export function selectOptions<T extends string>(values: readonly T[]) {

@@ -22,15 +22,18 @@ import { printReport, shareSummary } from './reportActions';
 import { reportData, reportHtml } from './reportData';
 
 export default function ReportScreen() {
-  const { yatra } = useYatra();
-  const { dates, totals, lines, breakdown } = reportData(yatra);
+  const { yatra, admin } = useYatra();
+  const { dates, totals, lines, breakdown, tracking } = reportData(
+    yatra,
+    admin,
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const { busy, error, run } = useSubmit();
 
   async function print() {
     setNotice(null);
     try {
-      await printReport(reportHtml(yatra));
+      await printReport(reportHtml(yatra, admin));
       return null;
     } catch {
       return Platform.OS === 'web'
@@ -46,6 +49,13 @@ export default function ReportScreen() {
         yatra.trip.name,
         dates,
         ...lines.map(([label, amount]) => `${label}: ${amount}`),
+        ...(tracking.length
+          ? [
+              '',
+              'Settlement tracking',
+              ...tracking.map(([label, amount]) => `${label}: ${amount}`),
+            ]
+          : []),
       ].join('\n');
       setNotice(await shareSummary(yatra.trip.name, text));
       return null;
@@ -110,6 +120,23 @@ export default function ReportScreen() {
       ) : (
         <EmptyState title="No expenses recorded" />
       )}
+      {tracking.length ? (
+        <>
+          <SectionHeading title="Settlement tracking" />
+          <AppCard spacing="rows">
+            {tracking.map(([label, amount], index) => (
+              <Fragment key={index}>
+                {index > 0 ? <RowDivider /> : null}
+                <DataRow
+                  icon={Wallet}
+                  title={label}
+                  detail={<AppText weight="semibold">{amount}</AppText>}
+                />
+              </Fragment>
+            ))}
+          </AppCard>
+        </>
+      ) : null}
       <InlineError message={error} />
       {notice ? (
         <AppText color="primary" accessibilityLiveRegion="polite">

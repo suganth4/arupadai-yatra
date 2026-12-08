@@ -24,7 +24,7 @@ import { dateRange, money } from '@/lib/format';
 import { useYatra } from '@/store/yatra';
 
 export default function Dashboard() {
-  const { yatra, member, admin, canEdit } = useYatra();
+  const { yatra, member, account, admin, canEdit } = useYatra();
   const totals = summarize(yatra);
   const paid = member ? (totals.paid.get(member.id) ?? 0) : 0;
   const due = member?.due ?? 0;
@@ -32,7 +32,7 @@ export default function Dashboard() {
   return (
     <AppScreen
       tab
-      title={admin ? 'வணக்கம், Admin' : 'வணக்கம், பக்தரே!'}
+      title={`வணக்கம், ${account?.name ?? (admin ? 'Admin' : 'பக்தரே!')}`}
       subtitle="வெற்றிவேல் முருகனுக்கு அரோகரா!"
       language="ta"
       right={
@@ -54,6 +54,8 @@ export default function Dashboard() {
       </View>
       {yatra.trip.closed ? (
         <InfoBanner>This yatra is completed and locked.</InfoBanner>
+      ) : yatra.settlement ? (
+        <InfoBanner>Final settlement is in progress.</InfoBanner>
       ) : null}
       {admin ? (
         <>

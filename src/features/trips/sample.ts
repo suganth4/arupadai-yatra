@@ -1,7 +1,14 @@
 import { createTrip, type ExpenseCategory, type Yatra } from './model';
 
 export const sampleCode = 'VEL108';
+export const sampleTripId = 'sample';
+export const familyTripId = 'family-demo';
 export const sampleMemberId = 'm0';
+export const sampleOrganizerPhone = '9000000099';
+export const sampleRosterPhones: Record<string, string> = {
+  [sampleMemberId]: '9000000001',
+  m1: '9000000002',
+};
 
 export function createSampleTrip(): Yatra {
   const yatra = createTrip({
@@ -10,6 +17,7 @@ export function createSampleTrip(): Yatra {
     end: '2027-01-19',
     place: 'Bengaluru',
     contribution: 250000,
+    childContribution: 125000,
     vehicle: 'Tempo Traveller',
     driver: '',
   });
@@ -39,7 +47,7 @@ export function createSampleTrip(): Yatra {
     id: `m${index}`,
     name,
     due: 250000,
-    phone: '',
+    phone: sampleRosterPhones[`m${index}`] ?? '',
   }));
   yatra.payments = yatra.members
     .filter((_, index) => index !== 3 && index !== 19)
@@ -109,6 +117,56 @@ export function createSampleTrip(): Yatra {
       type: 'Fuel stop',
       date: '2027-01-15',
       time: '09:15',
+      notes: '',
+    },
+  ];
+  return yatra;
+}
+
+export function createFamilyTrip(): Yatra {
+  const yatra = createTrip({
+    name: 'Family Yatra – worked example',
+    start: '2027-01-15',
+    end: '2027-01-19',
+    place: 'Bengaluru',
+    contribution: 10000,
+    childContribution: 5000,
+    vehicle: 'Tempo Traveller',
+    driver: '',
+  });
+  yatra.members = [
+    { id: 'f1', name: 'Saravanan', due: 10000, phone: '9000000001' },
+    { id: 'f2', name: 'Meena', due: 10000, phone: '' },
+    {
+      id: 'f3',
+      name: 'Kavin',
+      due: 5000,
+      phone: '',
+      type: 'CHILD',
+      guardianId: 'f1',
+    },
+    { id: 'f4', name: 'Senthil', due: 10000, phone: '9000000002' },
+  ];
+  yatra.payments = yatra.members.map((member) => ({
+    id: `p-${member.id}`,
+    memberId: member.id,
+    payerMemberId: member.guardianId ?? member.id,
+    amount: member.due,
+    date: '2027-01-10',
+    mode: 'Cash',
+    reference: '',
+  }));
+  yatra.expenses = [
+    {
+      id: 'fe1',
+      category: 'Food',
+      title: 'Shared meals',
+      place: 'Hosur',
+      amount: 28000,
+      date: '2027-01-15',
+      time: '09:00',
+      mode: 'Cash',
+      payerId: null,
       notes: '',
     },
   ];

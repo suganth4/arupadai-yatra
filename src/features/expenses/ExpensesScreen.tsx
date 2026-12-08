@@ -58,7 +58,12 @@ export default function ExpensesScreen() {
         label="Filter by category"
         options={selectOptions([
           'All categories',
-          ...expenseCategories,
+          ...(yatra.remote
+            ? new Set([
+                ...yatra.remote.categories.map(({ name }) => name),
+                ...yatra.expenses.map(({ category }) => category),
+              ])
+            : expenseCategories),
         ] as const)}
         value={category}
         onChange={setCategory}

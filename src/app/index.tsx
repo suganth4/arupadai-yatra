@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
 import { ScreenContainer } from '@/components/common/ScreenContainer';
@@ -6,11 +6,22 @@ import { InlineError } from '@/components/common/ScreenSections';
 import { useSubmit } from '@/components/common/TripForm';
 import { MuruganHeader } from '@/components/devotional/MuruganHeader';
 import { AppButton } from '@/components/ui/AppButton';
-import { openSamplePreview, useSession } from '@/store/yatra';
+import { useBackend } from '@/store/backend';
+import { openSamplePreview, useAccount, useSession } from '@/store/yatra';
 
 export default function Welcome() {
   const session = useSession();
+  const account = useAccount();
+  const { join } = useLocalSearchParams<{ join?: string }>();
   const { busy, error, run } = useSubmit();
+
+  const serviceError = useBackend((state) => state.refreshError);
+  if (join)
+    return (
+      <Redirect
+        href={{ pathname: account ? '/join-trip' : '/login', params: { join } }}
+      />
+    );
 
   return (
     <ScreenContainer devotional className="justify-center px-6 py-10">
@@ -21,7 +32,7 @@ export default function Welcome() {
           title="Begin your yatra"
           variant="secondary"
           disabled={busy}
-          onPress={() => router.push('/start')}
+          onPress={() => router.push(account ? '/start' : '/login')}
         />
         {session ? (
           <AppButton
@@ -39,7 +50,7 @@ export default function Welcome() {
             run(openSamplePreview, () => router.replace('/dashboard'))
           }
         />
-        <InlineError message={error} />
+        <InlineError message={error ?? (!session ? serviceError : null)} />
       </View>
     </ScreenContainer>
   );

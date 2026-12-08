@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { openURL } from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   CalendarDays,
@@ -8,7 +9,8 @@ import {
   MapPin,
   Wallet,
 } from 'lucide-react-native';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 import { AppScreen } from '@/components/common/AppScreen';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { DataRow, RowDivider } from '@/components/common/DataRow';
@@ -21,14 +23,28 @@ import { AppCard } from '@/components/ui/AppCard';
 import { AppModal } from '@/components/ui/AppModal';
 import { AppText } from '@/components/ui/AppText';
 import { displayDate, displayTime, money } from '@/lib/format';
-import { updateTrip, useYatra } from '@/store/yatra';
+import { apiMessage, write } from '@/lib/api/client';
+import { mutateBackendTrip, updateTrip, useYatra } from '@/store/yatra';
+import { getReceiptDownload, useBackendReceipt } from './backendReceipts';
 import { receiptUri, removeReceipt } from './receipts';
 
 export default function ExpenseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { kind, yatra, canEdit, admin, member } = useYatra();
+  const { tripId, yatra, canEdit, admin, member, remote } = useYatra();
   const expense = yatra.expenses.find((item) => item.id === id);
-  const [showReceipt, setShowReceipt] = useState(false);
+  const canViewReceipt = admin || (member && member.id === expense?.payerId);
+  const serverReceipt = useBackendReceipt(
+    tripId,
+    remote && canViewReceipt ? expense?.id : undefined,
+    expense?.version,
+  );
+  const [receiptSource, setReceiptSource] = useState<string>();
+  const [receiptFailure, setReceiptFailure] = useState<string | null>(null);
+  const receiptSubmit = useSubmit();
+  useEffect(() => {
+    if (Platform.OS === 'web' && receiptSource?.startsWith('blob:'))
+      return () => URL.revokeObjectURL(receiptSource);
+  }, [receiptSource]);
   const [receiptError, setReceiptError] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const { busy, error, run } = useSubmit();
@@ -48,10 +64,47 @@ export default function ExpenseDetailScreen() {
           'Devotee')
         : 'Devotee’s personal funds';
 
+  function viewReceipt() {
+    if (!expense) return;
+    setReceiptFailure(null);
+    setReceiptError(false);
+    if (remote && serverReceipt.receipt) {
+      const receipt = serverReceipt.receipt;
+      void receiptSubmit.run(async () => {
+        try {
+          const { url } = await getReceiptDownload(
+            tripId,
+            expense.id,
+            receipt.id,
+          );
+          if (receipt.mimeType === 'application/pdf') await openURL(url);
+          else if (Platform.OS === 'web') {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error('Could not open this receipt.');
+            setReceiptSource(URL.createObjectURL(await response.blob()));
+          } else setReceiptSource(url);
+          return null;
+        } catch (error) {
+          setReceiptFailure(apiMessage(error));
+          return null;
+        }
+      });
+    } else if (expense.receipt) {
+      setReceiptSource(receiptUri(expense.receipt));
+    }
+  }
+
   function remove() {
     void run(
       async () => {
-        const failure = await updateTrip(kind, (trip) => ({
+        if (remote && expense?.version !== undefined)
+          return mutateBackendTrip(tripId, () =>
+            write(`/trips/${tripId}/expenses/${expense.id}/void`, 'POST', {
+              expectedVersion: expense.version,
+              reason: 'Voided by organizer',
+            }),
+          );
+        const failure = await updateTrip(tripId, (trip) => ({
           ...trip,
           expenses: trip.expenses.filter((item) => item.id !== id),
         }));
@@ -91,26 +144,35 @@ export default function ExpenseDetailScreen() {
             <DataRow icon={icon} title={label} subtitle={value} />
           </Fragment>
         ))}
-        {admin || member?.id === expense.payerId ? (
+        {canViewReceipt ? (
           <>
             <RowDivider />
             <DataRow
               icon={FileText}
               title="Receipt"
-              subtitle={expense.receipt?.name ?? 'No photo attached'}
+              subtitle={
+                serverReceipt.loading
+                  ? 'Loading receipt…'
+                  : serverReceipt.error
+                    ? 'Could not load receipt. Tap to retry.'
+                    : (serverReceipt.receipt?.originalName ??
+                      expense.receipt?.name ??
+                      'No photo attached')
+              }
               onPress={
-                expense.receipt
-                  ? () => {
-                      setReceiptError(false);
-                      setShowReceipt(true);
-                    }
-                  : undefined
+                serverReceipt.error
+                  ? serverReceipt.retry
+                  : !receiptSubmit.busy &&
+                      (serverReceipt.receipt || expense.receipt)
+                    ? viewReceipt
+                    : undefined
               }
             />
           </>
         ) : null}
       </AppCard>
 
+      <InlineError message={receiptFailure} />
       {canEdit ? (
         <>
           <AppButton
@@ -140,24 +202,25 @@ export default function ExpenseDetailScreen() {
         </>
       ) : null}
 
-      {expense.receipt && showReceipt ? (
+      {receiptSource ? (
         <AppModal
           title="Receipt photo"
-          visible={showReceipt}
-          onClose={() => setShowReceipt(false)}
+          visible
+          onClose={() => setReceiptSource(undefined)}
         >
           <InlineError
             message={receiptError ? 'Could not open this photo.' : null}
           />
           <Image
-            source={receiptUri(expense.receipt)}
+            source={receiptSource}
+            cachePolicy={remote ? 'none' : undefined}
             style={{ width: '100%', height: 320 }}
             contentFit="contain"
             accessibilityLabel="Receipt photo"
             onError={() => setReceiptError(true)}
           />
           <AppText variant="caption" color="secondary">
-            {expense.receipt.name}
+            {serverReceipt.receipt?.originalName ?? expense.receipt?.name}
           </AppText>
         </AppModal>
       ) : null}

@@ -2,7 +2,7 @@ import { randomUUID } from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { Paperclip } from 'lucide-react-native';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AppScreen } from '@/components/common/AppScreen';
 import { EditAccess } from '@/components/common/EditAccess';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -32,7 +32,15 @@ import {
   selectOptions,
   timeValue,
 } from '@/lib/format';
-import { updateTrip, useYatra } from '@/store/yatra';
+import { apiMessage } from '@/lib/api/client';
+import { saveExpense } from '@/lib/api/trips';
+import { mutateBackendTrip, updateTrip, useYatra } from '@/store/yatra';
+import {
+  removeAttachment,
+  uploadAttachment,
+  useBackendReceipt,
+  validateAttachment,
+} from './backendReceipts';
 import { chooseReceipt, removeReceipt, saveReceipt } from './receipts';
 
 export default function ExpenseFormScreen({
@@ -65,12 +73,17 @@ export default function ExpenseFormScreen({
 }
 
 function ExpenseForm({ expense, title }: { expense?: Expense; title: string }) {
-  const { kind, yatra } = useYatra();
+  const { tripId, yatra, remote } = useYatra();
   const [amount, setAmount] = useState(
     expense ? String(expense.amount / 100) : '',
   );
+  const categories =
+    yatra.remote?.categories.map(({ name }) => name) ?? expenseCategories;
   const [category, setCategory] = useState<ExpenseCategory>(
-    expense?.category ?? 'Petrol / Diesel',
+    expense?.category ??
+      (categories.includes('Petrol / Diesel')
+        ? 'Petrol / Diesel'
+        : (categories[0] ?? '')),
   );
   const [name, setName] = useState(expense?.title ?? '');
   const [place, setPlace] = useState(expense?.place ?? '');
@@ -84,16 +97,31 @@ function ExpenseForm({ expense, title }: { expense?: Expense; title: string }) {
   const [clearReceipt, setClearReceipt] = useState(false);
   const [pickerError, setPickerError] = useState('');
   const { busy, error, run } = useSubmit();
+  const serverReceipt = useBackendReceipt(
+    tripId,
+    remote ? expense?.id : undefined,
+  );
+  const [originalExpense] = useState(() =>
+    expense?.version === undefined
+      ? undefined
+      : { id: expense.id, version: expense.version },
+  );
+  const savedDraft = useRef<{ key: string; id: string; version: number }>(
+    undefined,
+  );
+  const removedReceipt = useRef<string>(undefined);
   const receiptName = attachment
     ? attachment.fileName || 'Receipt photo'
     : clearReceipt
       ? undefined
-      : expense?.receipt?.name;
+      : remote
+        ? serverReceipt.receipt?.originalName
+        : expense?.receipt?.name;
 
   async function attach() {
     setPickerError('');
     try {
-      const asset = await chooseReceipt();
+      const asset = await chooseReceipt(remote);
       if (asset) setAttachment(asset);
     } catch {
       setPickerError('Could not open your photo library.');
@@ -107,6 +135,64 @@ function ExpenseForm({ expense, title }: { expense?: Expense; title: string }) {
     if (!name.trim() || !place.trim())
       return 'Enter an expense title and place.';
 
+    const updated: Expense = {
+      id: expense?.id ?? randomUUID(),
+      title: name.trim(),
+      place: place.trim(),
+      amount: paise,
+      category,
+      date: dateValue(when),
+      time: timeValue(when),
+      payerId: payer === 'group' ? null : payer,
+      mode,
+      notes: notes.trim(),
+    };
+
+    if (remote) {
+      const categoryId = yatra.remote?.categories.find(
+        ({ name }) => name === category,
+      )?.id;
+      if (!categoryId) return 'Choose an active expense category.';
+      if (attachment) {
+        const issue = validateAttachment(attachment);
+        if (issue) return issue;
+      }
+      if (serverReceipt.loading) return 'Wait for the receipt details to load.';
+      if (serverReceipt.error && (attachment || clearReceipt))
+        return 'Reload the receipt details before changing the attachment.';
+      return mutateBackendTrip(tripId, async () => {
+        const { id: _id, ...fields } = updated;
+        const key = JSON.stringify(fields);
+        let saved = savedDraft.current;
+        if (saved?.key !== key) {
+          const result = await saveExpense(
+            tripId,
+            updated,
+            categoryId,
+            saved ?? originalExpense,
+          );
+          saved = { key, id: result.id, version: result.version };
+          savedDraft.current = saved;
+        }
+        try {
+          const existing = serverReceipt.receipt;
+          if (
+            (clearReceipt || attachment) &&
+            existing &&
+            removedReceipt.current !== existing.id
+          ) {
+            await removeAttachment(tripId, saved.id, existing.id);
+            removedReceipt.current = existing.id;
+          }
+          if (attachment) await uploadAttachment(tripId, saved.id, attachment);
+        } catch (error) {
+          throw new Error(
+            `Expense saved. Retry to finish updating its receipt. ${apiMessage(error)}`,
+          );
+        }
+      });
+    }
+
     let receipt = clearReceipt ? undefined : expense?.receipt;
     if (attachment) {
       try {
@@ -119,20 +205,8 @@ function ExpenseForm({ expense, title }: { expense?: Expense; title: string }) {
       }
     }
 
-    const updated: Expense = {
-      id: expense?.id ?? randomUUID(),
-      title: name.trim(),
-      place: place.trim(),
-      amount: paise,
-      category,
-      date: dateValue(when),
-      time: timeValue(when),
-      payerId: payer === 'group' ? null : payer,
-      mode,
-      notes: notes.trim(),
-      receipt,
-    };
-    const failure = await updateTrip(kind, (trip) => {
+    updated.receipt = receipt;
+    const failure = await updateTrip(tripId, (trip) => {
       if (
         updated.payerId &&
         !trip.members.some((member) => member.id === updated.payerId)
@@ -172,7 +246,7 @@ function ExpenseForm({ expense, title }: { expense?: Expense; title: string }) {
         <AmountField value={amount} onChangeText={setAmount} featured />
         <AppSelect
           label="Category"
-          options={selectOptions(expenseCategories)}
+          options={selectOptions(categories)}
           value={category}
           onChange={setCategory}
         />
@@ -222,6 +296,17 @@ function ExpenseForm({ expense, title }: { expense?: Expense; title: string }) {
             <AppText variant="small" color="secondary">
               {receiptName}
             </AppText>
+          ) : null}
+          {serverReceipt.loading ? (
+            <AppText variant="small">Loading receipt…</AppText>
+          ) : null}
+          {serverReceipt.error ? (
+            <AppButton
+              title="Reload receipt details"
+              size="sm"
+              variant="ghost"
+              onPress={serverReceipt.retry}
+            />
           ) : null}
           {pickerError ? (
             <AppText variant="small" color="danger">

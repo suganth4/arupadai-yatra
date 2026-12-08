@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { MapPin, Plus } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -18,21 +18,28 @@ import { AppIcon } from '@/components/ui/AppIcon';
 import { AppInput } from '@/components/ui/AppInput';
 import { AppSelect } from '@/components/ui/AppSelect';
 import { AppText } from '@/components/ui/AppText';
-import { stopTypes, temples, type StopType } from '@/features/trips/model';
+import {
+  stopTypes,
+  temples,
+  type Stop,
+  type StopType,
+} from '@/features/trips/model';
 import {
   dateValue,
   displayDate,
   displayTime,
+  localDate,
   selectOptions,
   timeValue,
 } from '@/lib/format';
-import { updateTrip, useYatra } from '@/store/yatra';
+import { saveStop } from '@/lib/api/trips';
+import { mutateBackendTrip, updateTrip, useYatra } from '@/store/yatra';
 
 export function TimelineScreen() {
   const { yatra, canEdit } = useYatra();
   const visits = temples.flatMap((temple) => {
     const visit = yatra.visits[temple.id];
-    if (!visit || visit.status === 'Upcoming') return [];
+    if (!visit?.date || visit.status === 'Upcoming') return [];
     return [
       {
         ...visit,
@@ -77,6 +84,20 @@ export function TimelineScreen() {
                   {event.type}
                   {event.notes ? ` · ${event.notes}` : ''}
                 </AppText>
+                {canEdit && yatra.stops.some((stop) => stop.id === event.id) ? (
+                  <AppButton
+                    title="Edit stop"
+                    accessibilityLabel={`Edit stop ${event.place}`}
+                    variant="ghost"
+                    size="sm"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/edit-stop',
+                        params: { id: event.id },
+                      })
+                    }
+                  />
+                ) : null}
               </View>
             </View>
           ))}
@@ -95,37 +116,66 @@ export function TimelineScreen() {
 export function AddStopScreen() {
   return (
     <EditAccess title="Add journey stop">
-      <AddStopForm />
+      <StopForm />
     </EditAccess>
   );
 }
 
-function AddStopForm() {
-  const { kind } = useYatra();
-  const [place, setPlace] = useState('');
-  const [type, setType] = useState<StopType>('Journey started');
-  const [when, setWhen] = useState(() => new Date());
-  const [notes, setNotes] = useState('');
+export function EditStopScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { yatra } = useYatra();
+  const stop = yatra.stops.find((entry) => entry.id === id);
+  return (
+    <EditAccess title="Edit journey stop">
+      {stop ? (
+        <StopForm key={stop.id} record={stop} />
+      ) : (
+        <AppScreen title="Edit journey stop" backTo="/timeline">
+          <EmptyState title="Journey stop unavailable" />
+        </AppScreen>
+      )}
+    </EditAccess>
+  );
+}
+
+function StopForm({ record }: { record?: Stop }) {
+  const { tripId, remote } = useYatra();
+  const [initial] = useState(record);
+  const [place, setPlace] = useState(initial?.place ?? '');
+  const [type, setType] = useState<StopType>(
+    initial?.type ?? 'Journey started',
+  );
+  const [when, setWhen] = useState(() =>
+    initial ? localDate(initial.date, initial.time) : new Date(),
+  );
+  const [notes, setNotes] = useState(initial?.notes ?? '');
   const { busy, error, run } = useSubmit();
 
   async function save() {
     if (!place.trim()) return 'Enter a place name.';
     const stop = {
-      id: randomUUID(),
+      id: initial?.id ?? randomUUID(),
+      version: initial?.version,
       place: place.trim(),
       type,
       date: dateValue(when),
       time: timeValue(when),
       notes: notes.trim(),
     };
-    return updateTrip(kind, (trip) => ({
+    if (remote) return mutateBackendTrip(tripId, () => saveStop(tripId, stop));
+    return updateTrip(tripId, (trip) => ({
       ...trip,
-      stops: [...trip.stops, stop],
+      stops: initial
+        ? trip.stops.map((entry) => (entry.id === initial.id ? stop : entry))
+        : [...trip.stops, stop],
     }));
   }
 
   return (
-    <AppScreen title="Add journey stop" backTo="/timeline">
+    <AppScreen
+      title={initial ? 'Edit journey stop' : 'Add journey stop'}
+      backTo="/timeline"
+    >
       <TripForm
         label="Save journey stop"
         busy={busy}

@@ -22,7 +22,9 @@ export function EditAccess({
         description={
           yatra.trip.closed
             ? 'The organizer has locked this yatra.'
-            : 'Only the organizer can make changes.'
+            : yatra.settlement
+              ? 'The ledger is locked for final settlement.'
+              : 'Only the organizer can make changes.'
         }
         icon={<AppIcon icon={LockKeyhole} size={24} />}
       />

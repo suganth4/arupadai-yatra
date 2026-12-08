@@ -1,8 +1,18 @@
-import { Redirect, router, useIsFocused } from 'expo-router';
-import { useState } from 'react';
+import {
+  Redirect,
+  router,
+  useIsFocused,
+  useLocalSearchParams,
+} from 'expo-router';
+import { Fragment, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { AppScreen } from '@/components/common/AppScreen';
-import { InfoBanner } from '@/components/common/ScreenSections';
+import { DataRow, RowDivider } from '@/components/common/DataRow';
+import {
+  Columns,
+  InfoBanner,
+  InlineError,
+} from '@/components/common/ScreenSections';
 import { TripForm, useSubmit } from '@/components/common/TripForm';
 import { VelLogo } from '@/components/devotional/VelLogo';
 import { AppButton } from '@/components/ui/AppButton';
@@ -10,28 +20,42 @@ import { AppCard } from '@/components/ui/AppCard';
 import { AppInput } from '@/components/ui/AppInput';
 import { AppText } from '@/components/ui/AppText';
 import { sampleCode } from '@/features/trips/sample';
+import { hasBackend } from '@/lib/api/client';
+import { useBackend } from '@/store/backend';
 import {
-  beginSignIn,
   confirmMobileNumber,
   demoOtp,
-  joinSampleTrip,
-  useSession,
+  joinTrip,
+  needsJoinChoice,
+  openAccountTrip,
+  reloadAccountTrips,
+  saveProfile,
+  signOut,
+  useAccount,
+  useAccountTrips,
+  useInvitedTrip,
   useSignIn,
-  verifyDemoOtp,
-  type Role,
+  verifyOtp,
 } from '@/store/yatra';
 
 function AuthIntro({
   title,
   description,
+  language = 'en',
 }: {
   title: string;
   description?: string;
+  language?: 'en' | 'ta';
 }) {
   return (
     <View className="items-center gap-2 py-6">
       <VelLogo size={50} tone="gold" />
-      <AppText variant="title" color="primary" align="center">
+      <AppText
+        variant="title"
+        color="primary"
+        align="center"
+        language={language}
+      >
         {title}
       </AppText>
       {description ? (
@@ -44,73 +68,158 @@ function AuthIntro({
 }
 
 export function StartScreen() {
-  function chooseRole(role: Role) {
-    beginSignIn(role);
-    router.push('/login');
+  const account = useAccount();
+  const trips = useAccountTrips();
+  const attempt = useSignIn();
+  const focused = useIsFocused();
+  const { join } = useLocalSearchParams<{ join?: string }>();
+  const [code, setCode] = useState('');
+  const { busy, error, run } = useSubmit();
+  const reload = useSubmit();
+  const accountId = account?.id;
+  const restoreError = useBackend((state) => state.refreshError);
+  const [tripLoadError, setTripLoadError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!hasBackend || !focused || !accountId || join) return;
+    let cancelled = false;
+    void reloadAccountTrips().then((error) => {
+      if (!cancelled) setTripLoadError(error);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, focused, join]);
+
+  if (!account || (focused && join)) {
+    if (!focused || busy) return null;
+    const pathname = !account
+      ? attempt?.step === 'verified'
+        ? '/profile'
+        : '/login'
+      : '/join-trip';
+    return <Redirect href={{ pathname, params: { join } }} />;
   }
 
   return (
-    <AppScreen title="Create or join a yatra" backTo="/">
-      <AuthIntro title="How are you taking part?" />
+    <AppScreen title="Create / Join Yatra" backTo="/">
+      <AuthIntro
+        title={`Welcome, ${account.name}`}
+        description="Choose your Yatra"
+      />
+      {hasBackend ? (
+        <>
+          <AppButton
+            title="Refresh my yatras"
+            variant="ghost"
+            loading={reload.busy}
+            onPress={() =>
+              reload.run(reloadAccountTrips, () => setTripLoadError(null))
+            }
+          />
+          <InlineError
+            message={
+              reload.error ??
+              tripLoadError ??
+              (!trips.length ? restoreError : null)
+            }
+          />
+        </>
+      ) : null}
+      {hasBackend ? (
+        <AppButton
+          title="Edit profile"
+          variant="outline"
+          onPress={() => router.push('/edit-profile')}
+        />
+      ) : null}
+      {trips.length ? (
+        <AppCard spacing="rows">
+          <AppText variant="subtitle" color="primary" weight="semibold">
+            My Yatras
+          </AppText>
+          {trips.map((trip, index) => (
+            <Fragment key={trip.id}>
+              {index > 0 ? <RowDivider /> : null}
+              <DataRow
+                title={trip.name}
+                subtitle={trip.role}
+                onPress={
+                  busy
+                    ? undefined
+                    : () =>
+                        run(
+                          () => openAccountTrip(trip.id),
+                          () => router.replace('/dashboard'),
+                        )
+                }
+              />
+            </Fragment>
+          ))}
+        </AppCard>
+      ) : null}
       <AppCard>
         <AppText variant="subtitle" color="primary" weight="semibold">
           I’m organizing a yatra
         </AppText>
-        <AppText variant="small" color="secondary">
-          Create or reopen your trip and manage contributions, expenses, and
-          visits.
+        <AppText color="secondary">
+          Create a new trip with its own devotee list and invitation code.
         </AppText>
         <AppButton
-          title="Continue as organizer"
-          onPress={() => chooseRole('admin')}
+          title="Create Yatra"
+          disabled={busy}
+          onPress={() => router.push('/create-trip')}
         />
       </AppCard>
       <AppCard>
         <AppText variant="subtitle" color="primary" weight="semibold">
           I’m joining a yatra
         </AppText>
-        <AppText variant="small" color="secondary">
-          Use the sample invitation to see your payments and follow the journey.
-        </AppText>
-        <AppButton
-          title="Continue as member"
-          variant="outline"
-          onPress={() => chooseRole('member')}
+        <JoinForm
+          code={code}
+          setCode={setCode}
+          submit={run}
+          busy={busy}
+          error={error}
         />
       </AppCard>
+      <AppButton
+        title="Sign out"
+        variant="outline"
+        disabled={busy}
+        onPress={() => run(signOut, () => router.dismissTo('/'))}
+      />
     </AppScreen>
   );
 }
 
 export function LoginScreen() {
   const attempt = useSignIn();
-  const focused = useIsFocused();
-  const [mobile, setMobile] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const { join } = useLocalSearchParams<{ join?: string }>();
+  const [mobile, setMobile] = useState(attempt?.mobile ?? '');
+  const { busy, error, run } = useSubmit();
 
   function continueToCode() {
-    const failure = confirmMobileNumber(mobile);
-    setError(failure);
-    if (!failure) router.push('/verify-otp');
+    void run(
+      () => confirmMobileNumber(mobile),
+      () => router.push({ pathname: '/verify-otp', params: { join } }),
+    );
   }
 
-  if (!attempt) return focused ? <Redirect href="/start" /> : null;
-  const title =
-    attempt.role === 'admin' ? 'Organizer sign-in' : 'Member sign-in';
-
   return (
-    <AppScreen title={title} backTo="/start">
+    <AppScreen title="Mobile login" backTo="/">
       <AuthIntro
-        title="Sign in with your mobile number"
-        description="Enter a 10-digit number to try the demo sign-in."
+        title="வணக்கம்!"
+        description="Welcome, Murugan devotee"
+        language="ta"
       />
-      <InfoBanner>
-        The demo code appears on the next screen. Your mobile number stays in
-        this form.
-      </InfoBanner>
+      {!hasBackend ? (
+        <InfoBanner>
+          Demo sign-in. Use one of the sample numbers below.
+        </InfoBanner>
+      ) : null}
       <TripForm
-        label="Continue with OTP"
-        busy={false}
+        label="Send OTP"
+        busy={busy}
         error={error}
         onPress={continueToCode}
       >
@@ -119,12 +228,28 @@ export function LoginScreen() {
           value={mobile}
           onChangeText={setMobile}
           keyboardType="phone-pad"
-          maxLength={14}
-          placeholder="98765 43210"
+          maxLength={16}
+          placeholder="9000000002"
           onSubmitEditing={continueToCode}
           required
         />
       </TripForm>
+      {!hasBackend ? (
+        <AppCard>
+          <AppText variant="subtitle" weight="semibold" color="primary">
+            Try these sample accounts
+          </AppText>
+          <AppText variant="small" color="secondary">
+            9000000099 · Existing organizer
+          </AppText>
+          <AppText variant="small" color="secondary">
+            9000000002 · Senthil, already on the roster
+          </AppText>
+          <AppText variant="small" color="secondary">
+            9000000010 · New devotee
+          </AppText>
+        </AppCard>
+      ) : null}
     </AppScreen>
   );
 }
@@ -132,91 +257,299 @@ export function LoginScreen() {
 export function VerifyScreen() {
   const attempt = useSignIn();
   const focused = useIsFocused();
+  const { join } = useLocalSearchParams<{ join?: string }>();
   const [code, setCode] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [resent, setResent] = useState(false);
+  const { busy, error, run } = useSubmit();
 
   function verify() {
-    const failure = verifyDemoOtp(code);
-    setError(failure);
-    if (!failure)
-      router.push(attempt?.role === 'admin' ? '/create-trip' : '/join-trip');
+    void run(
+      () => verifyOtp(code),
+      () => router.replace({ pathname: '/start', params: { join } }),
+    );
   }
 
-  if (!attempt || attempt.step === 'mobile') {
-    return focused ? <Redirect href={attempt ? '/login' : '/start'} /> : null;
+  if (attempt?.step !== 'otp') {
+    return focused && !busy ? (
+      <Redirect href={{ pathname: '/login', params: { join } }} />
+    ) : null;
   }
 
   return (
     <AppScreen title="Verify OTP" backTo="/login">
       <AuthIntro
         title="Verify your number"
-        description={`Use demo code ${demoOtp}.`}
+        description={`+91 ${attempt.mobile}`}
       />
+      {!hasBackend ? <InfoBanner>Demo OTP {demoOtp}.</InfoBanner> : null}
       <TripForm
-        label="Verify and continue"
-        busy={false}
+        label="Verify & continue"
+        busy={busy}
         error={error}
         onPress={verify}
       >
         <AppInput
-          label="Six-digit code"
+          label="Six-digit OTP"
           value={code}
           onChangeText={setCode}
           keyboardType="number-pad"
           maxLength={6}
+          placeholder={hasBackend ? undefined : demoOtp}
           onSubmitEditing={verify}
           required
         />
+      </TripForm>
+      <Columns>
+        <AppButton
+          title="Change number"
+          size="sm"
+          variant="outline"
+          className="flex-1"
+          disabled={busy}
+          onPress={() =>
+            router.dismissTo({ pathname: '/login', params: { join } })
+          }
+        />
+        <AppButton
+          title={hasBackend ? 'Resend OTP' : 'Resend demo OTP'}
+          size="sm"
+          variant="outline"
+          className="flex-1"
+          disabled={busy}
+          onPress={() => {
+            if (!hasBackend) {
+              setResent(true);
+              return;
+            }
+            void run(
+              async () => {
+                if (attempt.resendAt && attempt.resendAt > Date.now())
+                  return 'Wait a moment before requesting another code.';
+                return confirmMobileNumber(attempt.mobile);
+              },
+              () => {
+                setCode('');
+                setResent(true);
+              },
+            );
+          }}
+        />
+      </Columns>
+      {resent ? (
+        <AppText accessibilityLiveRegion="polite">
+          {hasBackend
+            ? 'A new code was requested.'
+            : `Use demo OTP ${demoOtp}.`}
+        </AppText>
+      ) : null}
+    </AppScreen>
+  );
+}
+
+export function ProfileScreen() {
+  const attempt = useSignIn();
+  const focused = useIsFocused();
+  const { join } = useLocalSearchParams<{ join?: string }>();
+  const [name, setName] = useState('');
+  const { busy, error, run } = useSubmit();
+
+  function save() {
+    void run(
+      () => saveProfile(name),
+      () => router.replace({ pathname: '/start', params: { join } }),
+    );
+  }
+
+  if (attempt?.step !== 'verified') {
+    return focused && !busy ? (
+      <Redirect href={{ pathname: '/start', params: { join } }} />
+    ) : null;
+  }
+
+  return (
+    <AppScreen title="Complete profile" backTo="/login">
+      <AuthIntro
+        title="Complete your profile"
+        description="First-time account setup"
+      />
+      <AppCard>
+        <AppText variant="small" color="secondary">
+          {hasBackend
+            ? 'Mobile number verified'
+            : 'Mobile number · demo verified'}
+        </AppText>
+        <AppText variant="subtitle" weight="semibold">
+          +91 {attempt.mobile}
+        </AppText>
+      </AppCard>
+      <TripForm
+        label="Save & continue"
+        busy={busy}
+        error={error}
+        onPress={save}
+      >
+        <AppInput
+          label="Full name / பெயர்"
+          value={name}
+          onChangeText={setName}
+          maxLength={80}
+          onSubmitEditing={save}
+          required
+        />
+        <InfoBanner>Your name appears in the devotee list.</InfoBanner>
       </TripForm>
     </AppScreen>
   );
 }
 
+function JoinForm({
+  code,
+  setCode,
+  submit,
+  busy,
+  error,
+}: {
+  code: string;
+  setCode: (value: string) => void;
+  submit: ReturnType<typeof useSubmit>['run'];
+  busy: boolean;
+  error: string | null;
+}) {
+  function join() {
+    void submit(async () => {
+      const failure = await joinTrip(code);
+      if (failure === needsJoinChoice) {
+        router.push({
+          pathname: '/join-choice',
+          params: { join: code.trim().toUpperCase() },
+        });
+        return failure;
+      }
+      if (!failure) router.replace('/dashboard');
+      return failure;
+    });
+  }
+
+  return (
+    <TripForm
+      label="Continue"
+      busy={busy}
+      error={error === needsJoinChoice ? null : error}
+      onPress={join}
+    >
+      <AppInput
+        label="Invitation code"
+        value={code}
+        onChangeText={setCode}
+        autoCapitalize="characters"
+        maxLength={16}
+        onSubmitEditing={join}
+        required
+      />
+      {!hasBackend ? (
+        <AppText variant="caption" color="secondary">
+          Sample invitation code {sampleCode}
+        </AppText>
+      ) : null}
+    </TripForm>
+  );
+}
+
 export function JoinScreen() {
-  const attempt = useSignIn();
-  const session = useSession();
-  const focused = useIsFocused();
-  const [code, setCode] = useState('');
+  const account = useAccount();
+  const { join } = useLocalSearchParams<{ join?: string }>();
+  const [code, setCode] = useState(join ?? '');
   const { busy, error, run } = useSubmit();
 
-  function join() {
+  if (!account)
+    return <Redirect href={{ pathname: '/login', params: { join } }} />;
+
+  return (
+    <AppScreen title="Join Yatra" backTo="/start">
+      <AuthIntro
+        title="Join your fellow devotees"
+        description="Enter the invitation code shared by your organizer."
+      />
+      <JoinForm
+        code={code}
+        setCode={setCode}
+        submit={run}
+        busy={busy}
+        error={error}
+      />
+    </AppScreen>
+  );
+}
+
+export function JoinChoiceScreen() {
+  const account = useAccount();
+  const { join = '' } = useLocalSearchParams<{ join?: string }>();
+  const yatra = useInvitedTrip(join);
+  const [claim, setClaim] = useState('');
+  const { busy, error, run } = useSubmit();
+
+  if (!account)
+    return <Redirect href={{ pathname: '/login', params: { join } }} />;
+  if (!hasBackend && !yatra) return <Redirect href="/join-trip" />;
+
+  function finish(method: 'claim' | 'new') {
     void run(
-      () => joinSampleTrip(code),
+      () => joinTrip(join, method, claim),
       () => router.replace('/dashboard'),
     );
   }
 
-  if (attempt?.role !== 'member' || attempt.step !== 'verified') {
-    if (!focused || busy) return null;
-    const href =
-      session?.mode === 'sign-in' && session.role === 'member'
-        ? '/dashboard'
-        : '/start';
-    return <Redirect href={href} />;
-  }
-
   return (
-    <AppScreen title="Join a yatra" backTo="/verify-otp">
-      <AuthIntro
-        title="Join your fellow devotees"
-        description={`Sample invitation code ${sampleCode}`}
-      />
-      <TripForm
-        label="Join sample yatra"
-        busy={busy}
-        error={error}
-        onPress={join}
-      >
+    <AppScreen title="Join Yatra" backTo="/join-trip">
+      <AppCard>
+        <AppText variant="small" color="secondary">
+          Joining
+        </AppText>
+        <AppText variant="subtitle" weight="semibold" color="primary">
+          {yatra?.trip.name ?? 'Your invited yatra'}
+        </AppText>
+        <AppText>
+          {account.name} · +91 {account.phone}
+        </AppText>
+      </AppCard>
+      <AppCard>
+        <AppText variant="subtitle" weight="semibold" color="primary">
+          Are you already on the devotee list?
+        </AppText>
+        <AppText color="secondary">
+          Ask your organizer for your private linking code to keep your earlier
+          payments.
+        </AppText>
         <AppInput
-          label="Invitation code"
-          value={code}
-          onChangeText={setCode}
-          autoCapitalize="characters"
-          maxLength={12}
-          onSubmitEditing={join}
+          label="Private linking code"
+          value={claim}
+          onChangeText={setClaim}
+          autoCapitalize={hasBackend ? 'none' : 'characters'}
+          maxLength={hasBackend ? 4096 : 10}
+          onSubmitEditing={() => finish('claim')}
           required
         />
-      </TripForm>
+        <AppButton
+          title="Link my existing record"
+          loading={busy}
+          onPress={() => finish('claim')}
+        />
+      </AppCard>
+      <AppCard>
+        <AppText variant="subtitle" weight="semibold" color="primary">
+          I’m a new devotee
+        </AppText>
+        <AppText color="secondary">
+          Use this option if the organizer hasn’t added you yet.
+        </AppText>
+        <AppButton
+          title="Join as new devotee"
+          variant="outline"
+          disabled={busy}
+          onPress={() => finish('new')}
+        />
+      </AppCard>
+      <InlineError message={error} />
     </AppScreen>
   );
 }

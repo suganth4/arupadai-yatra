@@ -1,6 +1,7 @@
 import { router, type Href } from 'expo-router';
 import {
   Bus,
+  ClipboardList,
   FileText,
   LogOut,
   RefreshCw,
@@ -24,10 +25,12 @@ import { AppCard } from '@/components/ui/AppCard';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { AppText } from '@/components/ui/AppText';
 import { removeReceipt } from '@/features/expenses/receipts';
-import { sampleCode } from '@/features/trips/sample';
+import { InvitationCard } from '@/features/trips/InvitationCard';
+import { familyTripId } from '@/features/trips/sample';
+import { refreshBackendTrip, useBackend } from '@/store/backend';
 import { dateRange } from '@/lib/format';
 import {
-  beginSignIn,
+  openFamilyPreview,
   openSamplePreview,
   resetSampleTrip,
   signOut,
@@ -43,16 +46,19 @@ const links = [
 ] satisfies { title: string; icon: typeof Route; route: Href }[];
 
 export default function MoreScreen() {
-  const { yatra, kind, preview, admin, canEdit } = useYatra();
+  const { yatra, tripId, preview, remote, admin, canEdit, account } =
+    useYatra();
+  const family = tripId === familyTripId;
   const [confirm, setConfirm] = useState(false);
   const { busy, error, run } = useSubmit();
   const logout = useSubmit();
+  const refreshError = useBackend((state) => state.refreshError);
   const working = busy || logout.busy;
 
   function reset() {
     void run(
       async () => {
-        const failure = await resetSampleTrip();
+        const failure = await resetSampleTrip(tripId);
         if (!failure)
           await Promise.all(
             yatra.expenses.map((expense) => removeReceipt(expense.receipt)),
@@ -68,10 +74,38 @@ export default function MoreScreen() {
 
   return (
     <AppScreen title="More" tab>
+      {account ? (
+        <AppCard>
+          <AppText variant="subtitle" weight="semibold" color="primary">
+            {account.name}
+          </AppText>
+          <AppText variant="small" color="secondary">
+            +91 {account.phone}
+          </AppText>
+          <AppButton
+            title="My Yatras"
+            variant="secondary"
+            onPress={() => router.push('/start')}
+          />
+          {remote ? (
+            <AppButton
+              title="Edit profile"
+              variant="outline"
+              onPress={() => router.push('/edit-profile')}
+            />
+          ) : null}
+        </AppCard>
+      ) : null}
       <AppCard>
         <AppBadge
           status={yatra.trip.closed ? 'completed' : 'ongoing'}
-          label={yatra.trip.closed ? 'Completed · locked' : 'Ongoing'}
+          label={
+            yatra.trip.closed
+              ? 'Completed · locked'
+              : yatra.settlement
+                ? 'Settlement in progress'
+                : 'Ongoing'
+          }
         />
         <AppText variant="subtitle" weight="bold" color="primary">
           {yatra.trip.name}
@@ -79,12 +113,20 @@ export default function MoreScreen() {
         <AppText variant="small" color="secondary">
           {yatra.trip.place} · {dateRange(yatra.trip.start, yatra.trip.end)}
         </AppText>
-        {kind === 'sample' ? (
+        {yatra.trip.code ? (
           <AppText variant="caption" color="secondary">
-            Sample invitation code {sampleCode}
+            Trip code {yatra.trip.code}
           </AppText>
         ) : null}
       </AppCard>
+      {canEdit && yatra.trip.code ? (
+        <InvitationCard
+          tripId={tripId}
+          code={yatra.trip.code}
+          remote={remote}
+          inviteUrl={yatra.trip.inviteUrl}
+        />
+      ) : null}
       <SectionHeading title="Trip tools" />
       <AppCard spacing="rows">
         {links.map(({ title, icon, route }, index) => (
@@ -97,6 +139,16 @@ export default function MoreScreen() {
             />
           </Fragment>
         ))}
+        {remote && admin ? (
+          <>
+            <RowDivider />
+            <DataRow
+              icon={ClipboardList}
+              title="Trip activity"
+              onPress={() => router.push('/audit')}
+            />
+          </>
+        ) : null}
         {canEdit ? (
           <>
             <RowDivider />
@@ -108,15 +160,44 @@ export default function MoreScreen() {
           </>
         ) : null}
       </AppCard>
-      <SectionHeading title="On this device" />
+      {preview && admin && !family ? (
+        <AppCard>
+          <AppText variant="subtitle" weight="semibold" color="primary">
+            Family worked example
+          </AppText>
+          <AppText variant="small" color="secondary">
+            3 adults + 1 child · ₹350 collected · ₹280 spent
+          </AppText>
+          <AppButton
+            title="Open family example"
+            variant="outline"
+            disabled={working}
+            onPress={() =>
+              run(openFamilyPreview, () => router.push('/settlement'))
+            }
+          />
+        </AppCard>
+      ) : null}
+      {remote ? (
+        <>
+          <AppButton
+            title="Refresh yatra"
+            variant="outline"
+            loading={busy}
+            disabled={working}
+            onPress={() => run(refreshBackendTrip)}
+          />
+          <InlineError message={refreshError} />
+        </>
+      ) : null}
       <InfoBanner>
-        {kind === 'local'
-          ? 'Local organizer workspace. Your trip is stored on this device.'
+        {preview
+          ? `Sample preview · ${admin ? 'Organizer' : 'Read-only member'}`
           : admin
-            ? 'Sample preview · Organizer'
-            : preview
-              ? 'Sample preview · Read-only member'
-              : 'Sample yatra · Read-only member'}
+            ? remote
+              ? 'Organizer access · Synced yatra.'
+              : 'Organizer access · Stored on this device.'
+            : 'Member access · Group totals and your family’s payments.'}
       </InfoBanner>
       {preview ? (
         <>
@@ -130,17 +211,14 @@ export default function MoreScreen() {
             }
           />
           <AppButton
-            title="Organizer sign-in"
+            title="Mobile sign-in"
             variant="outline"
             disabled={working}
-            onPress={() => {
-              beginSignIn('admin');
-              router.push('/login');
-            }}
+            onPress={() => router.push('/login')}
           />
           {admin ? (
             <AppButton
-              title="Reset sample trip"
+              title={family ? 'Reset family example' : 'Reset sample trip'}
               variant="ghost"
               disabled={working}
               icon={<AppIcon icon={RefreshCw} size={17} />}
@@ -148,7 +226,8 @@ export default function MoreScreen() {
             />
           ) : null}
         </>
-      ) : kind === 'local' ? (
+      ) : null}
+      {!preview || family ? (
         <AppButton
           title="Open sample trip"
           variant="outline"
@@ -178,12 +257,12 @@ export default function MoreScreen() {
       <InlineError message={logout.error} />
       <ConfirmDialog
         visible={confirm}
-        title="Reset the sample trip?"
+        title={family ? 'Reset the family example?' : 'Reset the sample trip?'}
         message={
           error ||
-          'This replaces changes made to the sample trip with the original demo data.'
+          'This replaces changes made to this preview with the original demo data.'
         }
-        confirmLabel="Reset sample trip"
+        confirmLabel={family ? 'Reset family example' : 'Reset sample trip'}
         destructive
         loading={busy}
         onCancel={() => setConfirm(false)}

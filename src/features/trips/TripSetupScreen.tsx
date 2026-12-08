@@ -3,59 +3,28 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { AppScreen } from '@/components/common/AppScreen';
 import { EditAccess } from '@/components/common/EditAccess';
-import { Columns, InlineError } from '@/components/common/ScreenSections';
+import { Columns, InfoBanner } from '@/components/common/ScreenSections';
 import { AmountField, TripForm, useSubmit } from '@/components/common/TripForm';
-import { AppButton } from '@/components/ui/AppButton';
-import { AppCard } from '@/components/ui/AppCard';
 import { AppDatePicker } from '@/components/ui/AppDatePicker';
+import { AppSelect } from '@/components/ui/AppSelect';
 import { AppInput } from '@/components/ui/AppInput';
-import { AppText } from '@/components/ui/AppText';
+import { hasBackend } from '@/lib/api/client';
+import { editTrip } from '@/lib/api/trips';
 import { dateValue, localDate, parseAmount } from '@/lib/format';
 import {
-  openLocalTrip,
-  startLocalTrip,
+  mutateBackendTrip,
+  startTrip,
   updateTrip,
-  useHasLocalTrip,
-  useSession,
-  useSignIn,
+  useAccount,
   useYatra,
 } from '@/store/yatra';
-import type { TripDetails } from './model';
+import { childContribution, type TripDetails } from './model';
 
 export function CreateTripScreen() {
-  const hasLocal = useHasLocalTrip();
-  const attempt = useSignIn();
-  const session = useSession();
+  const account = useAccount();
   const focused = useIsFocused();
-  const { busy, error, run } = useSubmit();
-
-  if (attempt?.role !== 'admin' || attempt.step !== 'verified') {
-    if (!focused || busy) return null;
-    return (
-      <Redirect href={session?.kind === 'local' ? '/dashboard' : '/start'} />
-    );
-  }
-
-  return hasLocal ? (
-    <AppScreen title="Your local yatra" backTo="/verify-otp">
-      <AppCard>
-        <AppText variant="subtitle" color="primary" weight="semibold">
-          Continue your saved trip
-        </AppText>
-        <AppText color="secondary">
-          Your trip and records are saved on this device.
-        </AppText>
-        <InlineError message={error} />
-        <AppButton
-          title="Open local yatra"
-          loading={busy}
-          onPress={() => run(openLocalTrip, () => router.replace('/dashboard'))}
-        />
-      </AppCard>
-    </AppScreen>
-  ) : (
-    <TripFormScreen onSave={startLocalTrip} />
-  );
+  if (!account) return focused ? <Redirect href="/login" /> : null;
+  return <TripFormScreen onSave={startTrip} />;
 }
 
 export function EditTripScreen() {
@@ -67,15 +36,18 @@ export function EditTripScreen() {
 }
 
 function EditTripForm() {
-  const { yatra, kind } = useYatra();
+  const { yatra, tripId } = useYatra();
+  const [version] = useState(yatra.trip.version);
   return (
     <TripFormScreen
       initial={yatra.trip}
       onSave={(details) =>
-        updateTrip(kind, (trip) => ({
-          ...trip,
-          trip: { ...trip.trip, ...details },
-        }))
+        version !== undefined
+          ? mutateBackendTrip(tripId, () => editTrip(tripId, details, version))
+          : updateTrip(tripId, (trip) => ({
+              ...trip,
+              trip: { ...trip.trip, ...details },
+            }))
       }
     />
   );
@@ -86,7 +58,10 @@ function TripFormScreen({
   onSave,
 }: {
   initial?: TripDetails;
-  onSave: (details: TripDetails) => Promise<string | null>;
+  onSave: (
+    details: TripDetails,
+    organizerParticipates: boolean,
+  ) => Promise<string | null>;
 }) {
   const [name, setName] = useState(initial?.name ?? '');
   const [place, setPlace] = useState(initial?.place ?? '');
@@ -97,35 +72,44 @@ function TripFormScreen({
     initial ? localDate(initial.end) : new Date(),
   );
   const [amount, setAmount] = useState(
-    initial ? String(initial.contribution / 100) : '',
+    initial ? String(initial.contribution / 100) : '2500',
   );
+  const [childAmount, setChildAmount] = useState(
+    initial ? String(childContribution(initial) / 100) : '1250',
+  );
+  const [participates, setParticipates] = useState<'yes' | 'no'>('no');
   const [vehicle, setVehicle] = useState(initial?.vehicle ?? '');
   const [driver, setDriver] = useState(initial?.driver ?? '');
   const { busy, error, run } = useSubmit();
 
   async function save() {
     const contribution = parseAmount(amount, true);
+    const childDefault = parseAmount(childAmount, true);
     if (!name.trim() || !place.trim())
       return 'Enter a trip name and starting place.';
     if (dateValue(end) < dateValue(start))
       return 'The end date must be on or after the start date.';
-    if (contribution === null)
-      return 'Enter a default contribution of zero or more, using up to two decimal places.';
-    return onSave({
-      name: name.trim(),
-      place: place.trim(),
-      contribution,
-      start: dateValue(start),
-      end: dateValue(end),
-      vehicle: vehicle.trim(),
-      driver: driver.trim(),
-    });
+    if (contribution === null || childDefault === null)
+      return 'Enter adult and child contributions of zero or more, using up to two decimal places.';
+    return onSave(
+      {
+        name: name.trim(),
+        place: place.trim(),
+        contribution,
+        childContribution: childDefault,
+        start: dateValue(start),
+        end: dateValue(end),
+        vehicle: vehicle.trim(),
+        driver: driver.trim(),
+      },
+      participates === 'yes',
+    );
   }
 
   return (
     <AppScreen
       title={initial ? 'Edit trip details' : 'Create a yatra'}
-      backTo={initial ? '/more' : '/verify-otp'}
+      backTo={initial ? '/more' : '/start'}
     >
       <TripForm
         label={initial ? 'Save trip details' : 'Create yatra'}
@@ -173,10 +157,39 @@ function TripFormScreen({
           </View>
         </Columns>
         <AmountField
-          label="Default contribution per devotee (₹)"
+          label={
+            initial
+              ? 'Adult contribution for new devotees (₹)'
+              : 'Adult contribution (₹)'
+          }
           value={amount}
           onChangeText={setAmount}
         />
+        <AmountField
+          label={
+            initial
+              ? 'Child contribution for new devotees (₹)'
+              : 'Child contribution (₹)'
+          }
+          value={childAmount}
+          onChangeText={setChildAmount}
+        />
+        {!initial && hasBackend ? (
+          <AppSelect
+            label="Include me in the expense split"
+            options={[
+              { label: 'Organizer only', value: 'no' },
+              { label: 'Organizer and devotee', value: 'yes' },
+            ]}
+            value={participates}
+            onChange={setParticipates}
+          />
+        ) : null}
+        <InfoBanner>
+          {initial
+            ? 'Current devotees keep their contribution targets.'
+            : 'Shared expenses use two units for adults and one unit for children.'}
+        </InfoBanner>
         <AppInput
           label="Vehicle (optional)"
           value={vehicle}

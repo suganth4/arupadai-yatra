@@ -37,7 +37,13 @@ import {
   selectOptions,
   timeValue,
 } from '@/lib/format';
-import { updateTrip, useYatra } from '@/store/yatra';
+import { updateVisit } from '@/lib/api/trips';
+import {
+  mutateBackendTrip,
+  remoteTrip,
+  updateTrip,
+  useYatra,
+} from '@/store/yatra';
 
 export function YatraScreen() {
   const { yatra } = useYatra();
@@ -115,19 +121,27 @@ export function TempleDetailsScreen() {
           <TempleStatus status={visit?.status} />
         </View>
       </AppCard>
-      {visit ? (
+      {visit?.date || visit?.notes ? (
         <AppCard spacing="rows">
-          <DataRow
-            icon={CalendarDays}
-            title={visit.status === 'Upcoming' ? 'Planned date' : 'Visit date'}
-            subtitle={displayDate(visit.date)}
-          />
-          <RowDivider />
-          <DataRow
-            icon={Clock}
-            title={visit.status === 'Upcoming' ? 'Planned time' : 'Visit time'}
-            subtitle={displayTime(visit.time)}
-          />
+          {visit.date ? (
+            <>
+              <DataRow
+                icon={CalendarDays}
+                title={
+                  visit.status === 'Upcoming' ? 'Planned date' : 'Visit date'
+                }
+                subtitle={displayDate(visit.date)}
+              />
+              <RowDivider />
+              <DataRow
+                icon={Clock}
+                title={
+                  visit.status === 'Upcoming' ? 'Planned time' : 'Visit time'
+                }
+                subtitle={displayTime(visit.time)}
+              />
+            </>
+          ) : null}
           {visit.notes ? (
             <>
               <RowDivider />
@@ -140,7 +154,7 @@ export function TempleDetailsScreen() {
       )}
       {canEdit ? (
         <AppButton
-          title={visit ? 'Update temple visit' : 'Record temple visit'}
+          title={visit?.date ? 'Update temple visit' : 'Record temple visit'}
           onPress={() =>
             router.push({
               pathname: '/temple-check-in',
@@ -171,13 +185,16 @@ export function TempleCheckInScreen() {
 }
 
 function VisitForm({ temple }: { temple: Temple }) {
-  const { kind, yatra } = useYatra();
+  const { tripId, yatra } = useYatra();
   const visit = yatra.visits[temple.id];
+  const [serverVisit] = useState(
+    () => remoteTrip(tripId)?.visitRecords[temple.id],
+  );
   const [status, setStatus] = useState<VisitStatus>(
-    visit?.status ?? 'Completed',
+    visit?.date ? visit.status : 'Completed',
   );
   const [when, setWhen] = useState(() =>
-    visit ? localDate(visit.date, visit.time) : new Date(),
+    visit?.date ? localDate(visit.date, visit.time) : new Date(),
   );
   const [notes, setNotes] = useState(visit?.notes ?? '');
   const { busy, error, run } = useSubmit();
@@ -191,10 +208,18 @@ function VisitForm({ temple }: { temple: Temple }) {
     };
     void run(
       () =>
-        updateTrip(kind, (trip) => ({
-          ...trip,
-          visits: { ...trip.visits, [temple.id]: updated },
-        })),
+        yatra.remote
+          ? serverVisit
+            ? mutateBackendTrip(tripId, () =>
+                updateVisit(tripId, serverVisit, updated),
+              )
+            : Promise.resolve(
+                'This temple visit is unavailable. Refresh the yatra and try again.',
+              )
+          : updateTrip(tripId, (trip) => ({
+              ...trip,
+              visits: { ...trip.visits, [temple.id]: updated },
+            })),
       () => {
         if (router.canGoBack()) router.back();
         else

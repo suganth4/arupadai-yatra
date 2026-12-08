@@ -12,8 +12,15 @@ import { useYatra } from '@/store/yatra';
 
 export default function VehicleScreen() {
   const { yatra, admin } = useYatra();
+  const vehicle = yatra.remote
+    ? new Set(
+        yatra.remote.categories
+          .filter((category) => category.isVehicleExpense)
+          .map(({ name }) => name),
+      )
+    : vehicleCategories;
   const expenses = newestExpenses(
-    yatra.expenses.filter((item) => vehicleCategories.has(item.category)),
+    yatra.expenses.filter((item) => vehicle.has(item.category)),
   );
 
   return (
