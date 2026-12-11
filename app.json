@@ -8,6 +8,7 @@
     "scheme": "arupadaiyatra",
     "userInterfaceStyle": "light",
     "ios": {
+      "bundleIdentifier": "com.suganth.arupadaiyatra",
       "icon": "./assets/images/yatra-icon.png",
       "infoPlist": {}
     },
@@ -18,14 +19,14 @@
         "monochromeImage": "./assets/images/yatra-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.arupadaiyatra"
+      "package": "com.suganth.arupadaiyatra"
     },
     "web": {
       "output": "server",
       "favicon": "./assets/images/yatra-icon.png"
     },
     "plugins": [
-      "expo-router",
+      ["expo-router", { "asyncRoutes": { "web": "production" } }],
       [
         "expo-splash-screen",
         {

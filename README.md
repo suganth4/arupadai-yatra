@@ -11,7 +11,7 @@ npx expo start
 
 Open Android, iOS, or web from the Expo terminal. Run `npx expo lint` and `npx tsc --noEmit` to check changes.
 
-With no API URL configured, choose **Begin your yatra** and enter a sample mobile number and demo OTP `123456`. Use `9000000099` for the sample organizer or `9000000002` and invitation code `VEL108` to join the sample as Senthil. First-time sign-ins also complete a name profile. Create or join trips from **My Yatras**. Organizers can share a local invitation from **More** or generate a private linking code for an existing adult devotee without a phone number.
+Connect the API before choosing **Begin your yatra**. A first-time user enters their mobile number, verifies the OTP, and saves their name to create a PostgreSQL account. Returning users sign in to that account with their mobile number and OTP.
 
 **Explore sample trip** opens the prefilled preview. In preview mode, **More** lets you switch roles, reset the sample as the organizer, or open the **Family worked example**. The family example splits ₹280 among three adults and one child. Each adult has an ₹80 share and the child has a ₹40 share. Organizer changes and receipt photos stay on the device or browser where they were saved.
 
@@ -46,6 +46,6 @@ Run the API in the sibling `arupadai-yatra-backend` project with a migrated and 
 
 Backend trips sync after each save. Use **More → Refresh yatra** to load changes from another device. Native builds remember the session with Expo SecureStore. Browser sessions last until the page reloads. Rebuild any existing native development client to include SecureStore.
 
-For local testing, start the backend with `npm run dev:mobile` and use the dummy code configured in its development environment. Changes to a signed-in yatra are saved in PostgreSQL. Organizers can correct roster entries and contributions from **Members**, update stops from **Journey timeline**, and review the activity log from **More**.
+For local testing, use the backend’s [manual app testing setup](../arupadai-yatra-backend/readme.md#manual-app-testing) and enter `123456`. Changes to a signed-in yatra are saved in PostgreSQL. Organizers can correct roster entries and contributions from **Members**, update stops from **Journey timeline**, and review the activity log from **More**.
 
-Leave `EXPO_PUBLIC_API_URL` unset for demo sign-in. **Explore sample trip** stays available when the API is configured. Existing device-only trips stay in local storage.
+For an on-device demo in development, unset `EXPO_PUBLIC_API_URL` and set `EXPO_PUBLIC_DEMO_MODE=true`. Use `9000000099` for the sample organizer or `9000000002` and invitation code `VEL108` to join as Senthil. The demo code is `123456`. **Explore sample trip** is available in either mode.

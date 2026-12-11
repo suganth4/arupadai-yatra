@@ -23,6 +23,7 @@ import {
   ApiError,
   apiMessage,
   hasBackend,
+  isDemoMode,
   isStaleTripError,
   write,
   type ApiUser,
@@ -177,6 +178,7 @@ export async function loadWorkspace() {
       (data.session && !data.trips[data.session.tripId])
     )
       throw new Error('Invalid workspace');
+    if (!isDemoMode && data.session?.mode !== 'preview') data.session = null;
     if (hasBackend) await loadBackend();
     useWorkspace.setState({ data, status: 'ready' });
   } catch {
@@ -211,7 +213,7 @@ function updateWorkspace(
 export async function confirmMobileNumber(value: string) {
   const mobile = mobileNumber(value);
   if (!/^\d{10}$/.test(mobile)) return 'Enter a 10-digit mobile number.';
-  if (hasBackend) {
+  if (!isDemoMode) {
     try {
       const { challengeId, resendAfter } = await api<{
         challengeId: string;
@@ -219,7 +221,7 @@ export async function confirmMobileNumber(value: string) {
       }>('/auth/otp/request', {
         method: 'POST',
         auth: false,
-        body: { mobileNumber: mobile },
+        body: { mobileNumber: `+91${mobile}` },
       });
       useWorkspace.setState({
         signIn: {
@@ -241,7 +243,7 @@ export async function confirmMobileNumber(value: string) {
 export async function verifyOtp(value: string) {
   const { data, signIn } = useWorkspace.getState();
   if (signIn?.step !== 'otp') return 'Enter your mobile number first.';
-  if (hasBackend) {
+  if (!isDemoMode) {
     if (!signIn.challengeId) return 'Request a verification code first.';
     if (!/^\d{6}$/.test(value.trim())) return 'Enter the six-digit code.';
     try {
@@ -290,7 +292,7 @@ export async function verifyOtp(value: string) {
 export async function saveProfile(value: string) {
   const name = value.trim();
   const attempt = useWorkspace.getState().signIn;
-  if (hasBackend) {
+  if (!isDemoMode) {
     if (attempt?.step !== 'verified' || !attempt.registrationToken)
       return 'Verify your mobile number to continue.';
     if (!name) return 'Enter your full name.';
@@ -306,6 +308,8 @@ export async function saveProfile(value: string) {
       await finishBackendSignIn(tokens);
       return null;
     } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 409))
+        return 'Verify your mobile number again to continue.';
       return apiMessage(error);
     }
   }
@@ -785,7 +789,7 @@ export function useSession() {
 export function useAccount() {
   const local = useWorkspace((state) => accountOf(state.data));
   const user = useBackend((state) => state.user);
-  return hasBackend ? apiAccount(user) : local;
+  return isDemoMode ? local : apiAccount(user);
 }
 
 export function useAccountTrips() {
@@ -797,7 +801,7 @@ export function useAccountTrips() {
       name: trip.name,
       role: membership.role === 'ADMIN' ? 'Organizer' : 'Member',
     }));
-  if (!data.accountId) return [];
+  if (!isDemoMode || !data.accountId) return [];
   return Object.entries(data.trips).flatMap(([id, yatra]) => {
     const unclaimed = id === legacyTripId && !yatra.trip.ownerId;
     const organizer = yatra.trip.ownerId === data.accountId;

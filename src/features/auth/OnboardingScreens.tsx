@@ -20,7 +20,7 @@ import { AppCard } from '@/components/ui/AppCard';
 import { AppInput } from '@/components/ui/AppInput';
 import { AppText } from '@/components/ui/AppText';
 import { sampleCode } from '@/features/trips/sample';
-import { hasBackend } from '@/lib/api/client';
+import { hasBackend, isDemoMode } from '@/lib/api/client';
 import { useBackend } from '@/store/backend';
 import {
   confirmMobileNumber,
@@ -74,7 +74,9 @@ export function StartScreen() {
   const focused = useIsFocused();
   const { join } = useLocalSearchParams<{ join?: string }>();
   const [code, setCode] = useState('');
-  const { busy, error, run } = useSubmit();
+  const { busy: submitting, error, run } = useSubmit();
+  const openTrip = useSubmit();
+  const busy = submitting || openTrip.busy;
   const reload = useSubmit();
   const accountId = account?.id;
   const restoreError = useBackend((state) => state.refreshError);
@@ -137,6 +139,12 @@ export function StartScreen() {
           <AppText variant="subtitle" color="primary" weight="semibold">
             My Yatras
           </AppText>
+          {openTrip.busy ? (
+            <AppText color="secondary" accessibilityLiveRegion="polite">
+              Opening yatra…
+            </AppText>
+          ) : null}
+          <InlineError message={openTrip.error} />
           {trips.map((trip, index) => (
             <Fragment key={trip.id}>
               {index > 0 ? <RowDivider /> : null}
@@ -147,7 +155,7 @@ export function StartScreen() {
                   busy
                     ? undefined
                     : () =>
-                        run(
+                        openTrip.run(
                           () => openAccountTrip(trip.id),
                           () => router.replace('/dashboard'),
                         )
@@ -212,7 +220,7 @@ export function LoginScreen() {
         description="Welcome, Murugan devotee"
         language="ta"
       />
-      {!hasBackend ? (
+      {isDemoMode ? (
         <InfoBanner>
           Demo sign-in. Use one of the sample numbers below.
         </InfoBanner>
@@ -229,12 +237,12 @@ export function LoginScreen() {
           onChangeText={setMobile}
           keyboardType="phone-pad"
           maxLength={16}
-          placeholder="9000000002"
+          placeholder={isDemoMode ? '9000000002' : undefined}
           onSubmitEditing={continueToCode}
           required
         />
       </TripForm>
-      {!hasBackend ? (
+      {isDemoMode ? (
         <AppCard>
           <AppText variant="subtitle" weight="semibold" color="primary">
             Try these sample accounts
@@ -256,6 +264,7 @@ export function LoginScreen() {
 
 export function VerifyScreen() {
   const attempt = useSignIn();
+  const account = useAccount();
   const focused = useIsFocused();
   const { join } = useLocalSearchParams<{ join?: string }>();
   const [code, setCode] = useState('');
@@ -263,16 +272,14 @@ export function VerifyScreen() {
   const { busy, error, run } = useSubmit();
 
   function verify() {
-    void run(
-      () => verifyOtp(code),
-      () => router.replace({ pathname: '/start', params: { join } }),
-    );
+    void run(() => verifyOtp(code));
   }
 
   if (attempt?.step !== 'otp') {
-    return focused && !busy ? (
-      <Redirect href={{ pathname: '/login', params: { join } }} />
-    ) : null;
+    if (!focused || busy) return null;
+    const pathname =
+      attempt?.step === 'verified' ? '/profile' : account ? '/start' : '/login';
+    return <Redirect href={{ pathname, params: { join } }} />;
   }
 
   return (
@@ -281,7 +288,7 @@ export function VerifyScreen() {
         title="Verify your number"
         description={`+91 ${attempt.mobile}`}
       />
-      {!hasBackend ? <InfoBanner>Demo OTP {demoOtp}.</InfoBanner> : null}
+      {isDemoMode ? <InfoBanner>Demo OTP {demoOtp}.</InfoBanner> : null}
       <TripForm
         label="Verify & continue"
         busy={busy}
@@ -294,7 +301,7 @@ export function VerifyScreen() {
           onChangeText={setCode}
           keyboardType="number-pad"
           maxLength={6}
-          placeholder={hasBackend ? undefined : demoOtp}
+          placeholder={isDemoMode ? demoOtp : undefined}
           onSubmitEditing={verify}
           required
         />
@@ -311,13 +318,13 @@ export function VerifyScreen() {
           }
         />
         <AppButton
-          title={hasBackend ? 'Resend OTP' : 'Resend demo OTP'}
+          title={isDemoMode ? 'Resend demo OTP' : 'Resend OTP'}
           size="sm"
           variant="outline"
           className="flex-1"
           disabled={busy}
           onPress={() => {
-            if (!hasBackend) {
+            if (isDemoMode) {
               setResent(true);
               return;
             }
@@ -337,9 +344,9 @@ export function VerifyScreen() {
       </Columns>
       {resent ? (
         <AppText accessibilityLiveRegion="polite">
-          {hasBackend
-            ? 'A new code was requested.'
-            : `Use demo OTP ${demoOtp}.`}
+          {isDemoMode
+            ? `Use demo OTP ${demoOtp}.`
+            : 'A new code was requested.'}
         </AppText>
       ) : null}
     </AppScreen>
@@ -374,9 +381,9 @@ export function ProfileScreen() {
       />
       <AppCard>
         <AppText variant="small" color="secondary">
-          {hasBackend
-            ? 'Mobile number verified'
-            : 'Mobile number · demo verified'}
+          {isDemoMode
+            ? 'Mobile number · demo verified'
+            : 'Mobile number verified'}
         </AppText>
         <AppText variant="subtitle" weight="semibold">
           +91 {attempt.mobile}

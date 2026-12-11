@@ -4,6 +4,8 @@ import { Platform } from 'react-native';
 
 const baseUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
 export const hasBackend = Boolean(baseUrl);
+export const isDemoMode =
+  __DEV__ && !hasBackend && process.env.EXPO_PUBLIC_DEMO_MODE === 'true';
 const storageKey = 'arupadai-yatra-backend-session';
 
 export type ApiUser = {
